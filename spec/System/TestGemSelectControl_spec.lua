@@ -1,8 +1,18 @@
+local gemNames = require("Modules.GemNames")
+local buildExport = require("Modules.BuildExportPoE2")
+
 describe("TestGemSelectControl", function()
+	local originalNames
+
 	before_each(function()
+		originalNames = gemNames.japaneseNames
 		newBuild()
 		build.skillsTab:PasteSocketGroup("Fireball 20/0  1")
 		runCallback("OnFrame")
+	end)
+
+	after_each(function()
+		gemNames.japaneseNames = originalNames
 	end)
 
 	local function getGemSelect()
@@ -95,5 +105,37 @@ describe("TestGemSelectControl", function()
 
 		assert.are.equal("Fireball", control.buf)
 		assert.are.equal("Fireball", build.skillsTab.displayGroup.gemList[1].nameSpec)
+	end)
+
+	it("uses the same gem ID for Japanese and English searches and exports", function()
+		local sparkId = "Metadata/Items/Gems/SkillGemSpark"
+		gemNames.japaneseNames = { [sparkId] = "スパーク" }
+		local control = getGemSelect()
+		control:OnFocusGained()
+		local function find(query)
+			control:BuildList(query)
+			return control.gems[control.list[1]].id
+		end
+
+		assert.are.equal(sparkId, find("SpArK"))
+		assert.are.equal(sparkId, find("パーク:lightning"))
+		assert.are.equal(sparkId, find("スパーク"))
+		control.buf = "スパーク"
+		control.selIndex = 1
+		control:UpdateGem(true, true, true)
+		assert.are.equal("Spark", control.buf)
+		assert.are.equal("スパーク", control.inactiveText(control.buf))
+
+		local saved = assert(build:SaveDB("Gem localization test"))
+		assert.is_truthy(saved:find('nameSpec="Spark"', 1, true))
+		assert.is_falsy(saved:find("スパーク", 1, true))
+		local exported = buildExport.BuildTable(build, {}, {
+			specIndex = build.treeTab.activeSpec,
+			skillSetId = build.skillsTab.activeSkillSetId,
+			itemSetId = build.itemsTab.activeItemSetId,
+		})
+		assert.are.equal(data.gems[sparkId].gameId, exported.skills[1].id)
+		loadBuildFromXML(saved)
+		assert.are.equal(sparkId, build.skillsTab.socketGroupList[1].gemList[1].gemId)
 	end)
 end)

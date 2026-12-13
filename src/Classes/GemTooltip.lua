@@ -5,6 +5,7 @@
 
 local m_max = math.max
 local m_min = math.min
+local gemNames = require("Modules.GemNames")
 
 local GemTooltip = { }
 
@@ -347,7 +348,7 @@ function GemTooltip.AddGemTooltip(tooltip, build, gemInstance, options)
 	if grantedEffect.name:match("^Spectre:") or grantedEffect.name:match("^Companion:") then
 		tooltip:AddLine(fontSizeTitle, colorCodes.GEM .. iconNameIndent .. (gemInstance.displayEffect and gemInstance.displayEffect.nameSpec or gemInstance.gemData.name), "FONTIN SC")
 	else
-		tooltip:AddLine(fontSizeTitle, colorCodes.GEM .. iconNameIndent .. gemInstance.gemData.name, "FONTIN SC")
+		tooltip:AddLine(fontSizeTitle, colorCodes.GEM .. iconNameIndent .. gemNames.Display(gemInstance.gemData), "FONTIN SC")
 	end
 	tooltip:AddLine(fontSizeBig, colorCodes.GEMINFO .. iconTagIndent .. gemInstance.gemData.gemType, "FONTIN SC")
 	tooltip:AddSeparator(8)

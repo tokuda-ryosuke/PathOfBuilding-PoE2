@@ -9,6 +9,7 @@ local t_insert = table.insert
 local t_remove = table.remove
 local m_min = math.min
 local m_max = math.max
+local gemNames = require("Modules.GemNames")
 
 local defaultGemLevelList = {
 	{
@@ -1674,7 +1675,7 @@ function SkillsTabClass:AddSocketGroupTooltip(tooltip, socketGroup)
 		for _, skillEffect in ipairs(activeSkill.effectList) do
 			tooltip:AddLine(20, string.format("%s%s ^7%d%s/%d%s%s",
 				data.skillColorMap[skillEffect.grantedEffect.color or skillEffect.gemData and skillEffect.gemData.grantedEffect.color] or colorCodes.NORMAL,
-				skillEffect.srcInstance.nameSpec or skillEffect.grantedEffect.name,
+				gemNames.Display(skillEffect.gemData, skillEffect.srcInstance.nameSpec or skillEffect.grantedEffect.name),
 				skillEffect.srcInstance and skillEffect.srcInstance.level or skillEffect.level,
 				(skillEffect.srcInstance and skillEffect.level > skillEffect.srcInstance.level) and colorCodes.MAGIC.."+"..(skillEffect.level - skillEffect.srcInstance.level).."^7" or "",
 				skillEffect.srcInstance and skillEffect.srcInstance.quality or skillEffect.quality,
@@ -1725,7 +1726,7 @@ function SkillsTabClass:AddSocketGroupTooltip(tooltip, socketGroup)
 			end
 			tooltip:AddLine(20, string.format("%s%s ^7%d%s/%d%s %s",
 				gemInstance.color,
-				(gemInstance.grantedEffect and gemInstance.grantedEffect.name) or (gemInstance.gemData and gemInstance.gemData.name) or gemInstance.nameSpec,
+				gemNames.Display(gemInstance.gemData, (gemInstance.grantedEffect and gemInstance.grantedEffect.name) or gemInstance.nameSpec),
 				displayEffect.srcInstance and displayEffect.srcInstance.level or displayEffect.level,
 				displayEffect.level > gemInstance.level and colorCodes.MAGIC .. "+" .. (displayEffect.level - gemInstance.level) .. "^7" or "",
 				displayEffect.srcInstance and displayEffect.srcInstance.quality or displayEffect.quality,
