@@ -13,6 +13,7 @@ local m_max = math.max
 local m_floor = math.floor
 local band = AND64 -- bit.band
 local b_rshift = bit.rshift
+local passiveNodeNames = require("Modules.PassiveNodeNames")
 --This variable is used to display the Unseen Path nodes in green when unallocated and hovered over
 --When true the checkUnlockConstraint function will return true for the check
 local unseenPathHover = false
@@ -578,7 +579,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				-- Shift+Right-Click: open a popup to edit the per-node author note
 				-- (consumed by the PoE2 .build export as the node's additional_text).
 				local nodeId = hoverNode.id
-				local title = "Note: " .. (hoverNode.dn or hoverNode.name or "Passive")
+				local title = "Note: " .. (passiveNodeNames.Display(hoverNode, build.spec) or "Passive")
 				main:OpenNoteEditPopup(title, spec.nodeNotes[nodeId], function(text)
 					spec.nodeNotes[nodeId] = text
 					build.modFlag = true
@@ -870,8 +871,9 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 	end
 
 	-- Update cached node data
-	if self.searchStrCached ~= self.searchStr then
+	if self.searchStrCached ~= self.searchStr or self.searchSpecCached ~= spec then
 		self.searchStrCached = self.searchStr
+		self.searchSpecCached = spec
 
 		local function prepSearch(search)
 			search = search:lower()
@@ -1564,9 +1566,14 @@ function PassiveTreeViewClass:DoesNodeMatchSearchParams(build, node)
 		return false
 	end
 
-	-- Check node name
+	local translation = passiveNodeNames.Lookup(node, build.spec)
+	-- Check both names while keeping the existing pattern and multi-term search.
 	err, needMatches = PCall(search, node.dn:lower(), needMatches)
 	if err then return false end
+	if translation and translation.name and #needMatches > 0 then
+		err, needMatches = PCall(search, translation.name:lower(), needMatches)
+		if err then return false end
+	end
 	if #needMatches == 0 then
 		return true
 	end
@@ -1579,6 +1586,11 @@ function PassiveTreeViewClass:DoesNodeMatchSearchParams(build, node)
 			-- Check display text first
 			err, needMatches = PCall(search, line:lower(), needMatches)
 			if err then return false end
+			local translatedLine = translation and translation.stats and translation.stats[line]
+			if translatedLine and #needMatches > 0 then
+				err, needMatches = PCall(search, translatedLine:lower(), needMatches)
+				if err then return false end
+			end
 			if #needMatches == 0 then
 				return true
 			end
@@ -1642,9 +1654,9 @@ function PassiveTreeViewClass:AddNodeName(tooltip, node, build)
 	if node.unlockConstraint and node.unlockConstraint.ascendancy then
 		tooltip.tooltipHeader = "ORACLE_" .. tooltip.tooltipHeader
 	end
-	local nodeName = node.dn
+	local nodeName = passiveNodeNames.Display(node, build.spec)
 	if main.showFlavourText then
-		nodeName = "^xF8E6CA" .. node.dn
+		nodeName = "^xF8E6CA" .. nodeName
 	end
 	tooltip.center = true
 	tooltip:AddLine(24, launch.devModeAlt and (node.iname .. " ["..node.id.."]") or nodeName, "FONTIN")
@@ -1768,6 +1780,8 @@ function PassiveTreeViewClass:AddNodeTooltip(tooltip, node, build, incSmallPassi
 		tooltip:AddSeparator(14)
 	end
 
+	local translation = passiveNodeNames.Lookup(node, build.spec)
+	local translatedStats = translation and translation.stats
 	local function addModInfoToTooltip(node, i, line, localIncEffect)
 		if node.mods[i] then
 			if launch.devModeAlt and node.mods[i].list then
@@ -1810,6 +1824,8 @@ function PassiveTreeViewClass:AddNodeTooltip(tooltip, node, build, incSmallPassi
 				-- line = line .. "  ^8(Effect increased by "..incSmallPassiveSkillEffect.."%)"
 			end
 
+			-- Match the line after effects have been applied so modified values stay accurate.
+			line = translatedStats and translatedStats[line] or line
 			if line ~= " " and (node.mods[i].extra or not node.mods[i].list) then
 				local line = colorCodes.UNSUPPORTED..line
 				line = main.notSupportedModTooltips and (line .. main.notSupportedTooltipText) or line
@@ -2102,7 +2118,7 @@ function PassiveTreeViewClass:AddNodeTooltip(tooltip, node, build, incSmallPassi
 					addedSeparator = true
 					tooltip:AddSeparator(14)
 				end
-				tooltip:AddLine(14, colorCodes.WARNING.."Requires allocation of node: "..reqNode.dn)
+				tooltip:AddLine(14, colorCodes.WARNING.."Requires allocation of node: "..passiveNodeNames.Display(reqNode, build.spec))
 			end
 		end
 

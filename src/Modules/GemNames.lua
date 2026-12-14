@@ -1,16 +1,6 @@
 -- Display names for the Japanese launcher. Gem data and saved builds use upstream names.
-local GemNames = { japaneseNames = { } }
-
-if os.getenv("POB2_JA_RUNTIME") == "1" then
-	local file = io.open("Data/GemNamesJa.json", "r")
-	if file then
-		local names = require("dkjson").decode(file:read("*a"))
-		file:close()
-		if type(names) == "table" then
-			GemNames.japaneseNames = names
-		end
-	end
-end
+local Japanese = require("Modules.Japanese")
+local GemNames = { japaneseNames = Japanese.LoadCatalog("GemNamesJa") }
 
 function GemNames.Display(gem, name)
 	if gem and (not name or name == gem.name) then

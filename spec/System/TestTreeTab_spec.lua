@@ -18,6 +18,51 @@ describe("TreeTab", function()
 		viewer:Draw(build, viewport, {})
 	end)
 
+	it("shows and finds Japanese node text while keeping canonical names and stats", function()
+		local passiveNodeNames = require("Modules.PassiveNodeNames")
+		local originalCatalog = passiveNodeNames.catalog
+		local node = build.spec.nodes[4]
+		local englishStat = node.sd[1]
+		local japaneseName = "感電付与確率"
+		local japaneseStat = "感電付与確率が15%増加する"
+		passiveNodeNames.catalog = {
+			[build.spec.treeVersion] = {
+				nodes = {
+					[tostring(node.id)] = {
+						english = "Shock Chance",
+						name = japaneseName,
+						stats = { [englishStat] = japaneseStat },
+					},
+				},
+			},
+		}
+
+		local ok, failure = pcall(function()
+			local viewer = build.treeTab.viewer
+			viewer.searchParams = { "shock", "感電" }
+			assert.is_true(viewer:DoesNodeMatchSearchParams(build, node))
+			viewer.searchParams = { "増加する" }
+			assert.is_true(viewer:DoesNodeMatchSearchParams(build, node))
+			assert.are.equal("Shock Chance", passiveNodeNames.Display(node, { treeVersion = "0_1" }))
+
+			local tooltip = new("Tooltip"):Tooltip()
+			viewer:AddNodeTooltip(tooltip, node, build, 0)
+			assert.are.equal(japaneseName, StripEscapes(tooltip.lines[1].text))
+			local foundJapaneseStat = false
+			for _, line in ipairs(tooltip.lines) do
+				if line.text and StripEscapes(line.text) == japaneseStat then
+					foundJapaneseStat = true
+				end
+			end
+			assert.is_true(foundJapaneseStat)
+			assert.are.equal("Shock Chance", node.dn)
+			assert.are.equal(englishStat, node.sd[1])
+			assert.are.equal(4, node.id)
+		end)
+		passiveNodeNames.catalog = originalCatalog
+		assert.is_true(ok, failure)
+	end)
+
 	it("chooses and changes a multiple-choice variant through the popup", function()
 		local spec = build.spec
 		spec:SelectClass(spec.tree.classNameMap.Ranger)

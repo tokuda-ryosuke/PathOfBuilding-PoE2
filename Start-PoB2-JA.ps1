@@ -10,6 +10,7 @@ $cache = Join-Path $japaneseRuntime 'cache'
 $fonts = Join-Path $japaneseRuntime 'SimpleGraphic/Fonts'
 $gems = Join-Path $PSScriptRoot 'src/Data/Gems.lua'
 $catalog = Join-Path $PSScriptRoot 'src/Data/GemNamesJa.json'
+$passiveCatalog = Join-Path $PSScriptRoot 'src/Data/PassiveNodesJa.json'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 
 function Get-CheckedDownload($Url, $Path, $Sha256) {
@@ -71,6 +72,99 @@ function Update-GemCatalog($GemHash) {
     Write-Host "Japanese gem names: $($catalogNames.Count) of $(@($entries | ForEach-Object { $_.Groups['id'].Value } | Sort-Object -Unique).Count)"
 }
 
+function Convert-TreeText([string]$Text) {
+    $plain = $Text -replace '\[(?:[^|\[\]]+\|)?([^\[\]]+)\]', '$1' -replace '</?underline>', ''
+    return [Net.WebUtility]::HtmlDecode($plain).Trim()
+}
+
+function Get-TreeStatLines($Stats) {
+    foreach ($stat in $Stats) {
+        foreach ($line in ($stat -split '\r?\n')) {
+            Convert-TreeText $line
+        }
+    }
+}
+
+function Get-TreeExport($Version, $Language) {
+    $path = Join-Path $cache ([IO.Path]::GetRandomFileName())
+    try {
+        Invoke-WebRequest -Uri "https://poe2db.tw/data/passive-skill-tree/$Version/data_$Language.json" -UseBasicParsing -OutFile $path -TimeoutSec 90
+        $tree = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))
+    } finally {
+        [IO.File]::Delete($path)
+    }
+    if ($tree.tree -ne 'Default' -or !$tree.nodes) {
+        throw "Unexpected PoE2DB passive tree data for $Version ($Language)."
+    }
+    return $tree
+}
+
+function Match-PassiveNodes($EnglishNodes, $JapaneseNodes) {
+    $japaneseCharacters = '[\p{IsHiragana}\p{IsKatakana}\p{IsCJKUnifiedIdeographs}]'
+    $nodes = [System.Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach ($property in $EnglishNodes.PSObject.Properties) {
+        $en = $property.Value
+        $jp = $JapaneseNodes.PSObject.Properties[$property.Name].Value
+        if (!$en.name -or !$en.id -or !$jp -or $en.id -cne $jp.id -or $en.skill -ne $jp.skill -or [string]$en.skill -ne $property.Name) {
+            continue
+        }
+
+        $translation = [ordered]@{ english = Convert-TreeText $en.name }
+        $name = Convert-TreeText $jp.name
+        if ($name -match $japaneseCharacters -and $name -notmatch '[\p{Cc}\^<>]') {
+            $translation.name = $name
+        }
+
+        $enLines = @(Get-TreeStatLines $en.stats)
+        $jpLines = @(Get-TreeStatLines $jp.stats)
+        $stats = [System.Collections.Generic.SortedDictionary[string,string]]::new([StringComparer]::Ordinal)
+        if ($enLines.Count -eq $jpLines.Count) {
+            for ($i = 0; $i -lt $enLines.Count; $i++) {
+                $enLine = $enLines[$i]
+                $jpLine = $jpLines[$i]
+                if (!$enLine -or $jpLine -notmatch $japaneseCharacters -or $jpLine -match '[\p{Cc}\^<>]') {
+                    continue
+                }
+                $enNumbers = ([regex]::Matches($enLine, '[0-9]+(?:\.[0-9]+)?').Value | Sort-Object) -join ','
+                $jpNumbers = ([regex]::Matches($jpLine, '[0-9]+(?:\.[0-9]+)?').Value | Sort-Object) -join ','
+                if ($enNumbers -eq $jpNumbers) {
+                    if ($stats.ContainsKey($enLine) -and $stats[$enLine] -cne $jpLine) {
+                        $stats[$enLine] = $null
+                    } else {
+                        $stats[$enLine] = $jpLine
+                    }
+                }
+            }
+        }
+        foreach ($key in @($stats.Keys)) {
+            if (!$stats[$key]) { [void]$stats.Remove($key) }
+        }
+        if ($stats.Count -gt 0) { $translation.stats = $stats }
+        if ($translation.Contains('name') -or $translation.Contains('stats')) {
+            $nodes.Add($property.Name, $translation)
+        }
+    }
+    return $nodes
+}
+
+function Update-PassiveCatalog {
+    $catalogByVersion = [ordered]@{}
+    foreach ($version in '0.5', '1.0') {
+        $english = Get-TreeExport $version 'us'
+        $japanese = Get-TreeExport $version 'jp'
+        $nodes = Match-PassiveNodes $english.nodes $japanese.nodes
+        if ($nodes.Count -eq 0) {
+            throw "No Japanese passive nodes matched the English $version tree."
+        }
+        $overrides = Match-PassiveNodes $english.skillOverrides $japanese.skillOverrides
+        $catalogByVersion[$version.Replace('.', '_')] = @{ nodes = $nodes; overrides = $overrides }
+        Write-Host "Japanese passive nodes in PoE2DB ${version}: $($nodes.Count) and $($overrides.Count) overrides"
+    }
+    $pending = "$passiveCatalog.pending"
+    [IO.File]::WriteAllText($pending, (ConvertTo-Json -InputObject $catalogByVersion -Depth 6 -Compress), $utf8)
+    Move-Item -LiteralPath $pending -Destination $passiveCatalog -Force
+}
+
 [void](New-Item -ItemType Directory -Path $fonts, $cache -Force)
 $upstreamHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'SimpleGraphic.dll')).Hash
 if ($upstreamHash -ne 'BD6C8D3B351B146C2AFF8E091C1A7F8FE076D44E24C28E24557350390909B59A') {
@@ -81,6 +175,9 @@ $stamp = Join-Path $cache 'gems.sha256'
 $gemHash = (Get-FileHash -LiteralPath $gems).Hash
 if ($RefreshNames -or !(Test-Path -LiteralPath $catalog) -or !(Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp) -ne $gemHash) {
     Update-GemCatalog $gemHash
+}
+if ($RefreshNames -or !(Test-Path -LiteralPath $passiveCatalog)) {
+    Update-PassiveCatalog
 }
 
 $cjkEngine = Join-Path $japaneseRuntime 'SimpleGraphic.dll'

@@ -54,3 +54,5 @@ runtime/SimpleGraphic/Screenshots
 # Local Japanese font runtime and game terminology
 /runtime-ja/
 /src/Data/GemNamesJa.json
+/src/Data/PassiveNodesJa.json
+/dist/

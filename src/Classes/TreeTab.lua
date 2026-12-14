@@ -20,6 +20,7 @@ local s_gsub = string.gsub
 local s_byte = string.byte
 local tradeHelpers = require("Classes.TradeHelpers")
 local dkjson = require "dkjson"
+local passiveNodeNames = require("Modules.PassiveNodeNames")
 
 -- Helper function to find toast index by content pattern
 -- TODO: remove this when when we can control toast notifications better
@@ -855,23 +856,34 @@ function TreeTabClass:ModifyVariantPopup(node)
 	local controls = { }
 	local spec = self.build.spec
 	local options = { }
+	local translations = { }
 	local nameCounts = { }
-	for _, option in ipairs(node.options) do
-		nameCounts[option.name] = (nameCounts[option.name] or 0) + 1
+	for i, option in ipairs(node.options) do
+		local translation = passiveNodeNames.LookupVariant(option, spec)
+		local label = translation and translation.name or option.name
+		options[i] = label
+		translations[i] = translation
+		nameCounts[label] = (nameCounts[label] or 0) + 1
 	end
-	for _, option in ipairs(node.options) do
-		local label = option.name
+	for i, option in ipairs(node.options) do
+		local label = options[i]
 		if nameCounts[label] > 1 then
-			label = label .. ": " .. table.concat(option.stats, "; ")
+			local translation = translations[i]
+			local stats = { }
+			for lineIndex, line in ipairs(option.stats) do
+				stats[lineIndex] = translation and translation.stats and translation.stats[line] or line
+			end
+			options[i] = label .. ": " .. table.concat(stats, "; ")
 		end
-		t_insert(options, label)
 	end
 	controls.variantSelect = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 130, 30, 290, 18 }, options, nil)
 	controls.variantSelect.tooltipFunc = function(tooltip, mode, index)
 		tooltip:Clear()
 		if mode ~= "OUT" and node.options[index] then
+			local translation = translations[index]
 			for _, line in ipairs(node.options[index].sd) do
-				tooltip:AddLine(16, "^7" .. line)
+				local text = translation and translation.stats and translation.stats[line] or line
+				tooltip:AddLine(16, "^7" .. text)
 			end
 		end
 	end
@@ -899,7 +911,8 @@ function TreeTabClass:ModifyVariantPopup(node)
 	controls.close = new("ButtonControl"):ButtonControl(nil, { 50, 65, 80, 20 }, "Cancel", function()
 		main:ClosePopup()
 	end)
-	main:OpenPopup(550, 100, "Choose " .. node.name, controls, "save")
+	local baseNode = spec.tree.nodes[node.id] or node
+	main:OpenPopup(550, 100, "Choose " .. passiveNodeNames.Display(baseNode, spec), controls, "save")
 end
 
 function TreeTabClass:ModifyAttributePopup(hoverNode, allocMode)
@@ -975,7 +988,7 @@ function TreeTabClass:OpenMasteryPopup(node, viewPort)
 			main:ClosePopup()
 		end)
 		controls.effect = new("PassiveMasteryControl"):PassiveMasteryControl({ "TOPLEFT", nil, "TOPLEFT" }, { 6, 25, 0, passiveMasteryControlHeight }, effects, self, node, controls.save)
-		main:OpenPopup(controls.effect.width + 12, controls.effect.height + 60, node.name, controls)
+		main:OpenPopup(controls.effect.width + 12, controls.effect.height + 60, passiveNodeNames.Display(node, self.build.spec), controls)
 	end
 end
 
