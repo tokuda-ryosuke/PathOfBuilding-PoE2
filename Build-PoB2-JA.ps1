@@ -3,7 +3,7 @@ param([switch]$RefreshNames)
 $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'Start-PoB2-JA.ps1') -PrepareOnly -RefreshNames:$RefreshNames
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 [xml]$manifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'manifest.xml'))
 $version = $manifest.PoBVersion.Version.number
