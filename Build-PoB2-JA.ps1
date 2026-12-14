@@ -47,7 +47,16 @@ try {
     # A version-only manifest keeps the fork's portable build off the upstream auto-updater.
     [IO.File]::WriteAllText((Join-Path $stage 'manifest.xml'), "<PoBVersion><Version number=`"$version`" /></PoBVersion>", $utf8)
 
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $pending, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $zip = [IO.Compression.ZipFile]::Open($pending, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $stage -File -Recurse) {
+            # The ZIP format uses forward slashes, including when compiled with Windows PowerShell 5.
+            $name = $file.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally {
+        $zip.Dispose()
+    }
     if ([IO.File]::Exists($archive)) {
         $backup = "$pending.previous"
         [IO.File]::Replace($pending, $archive, $backup)
